@@ -1543,7 +1543,7 @@ function paintIuran() {
   $('#iuList').innerHTML = '<thead><tr><th>No</th><th>Warga (KK)</th><th>Putaran ' + d.putaran + '</th><th class="right">Terbayar</th><th class="right">Tunggakan</th><th class="right">Aksi</th></tr></thead><tbody>' +
     (pg.rows.length ? pg.rows.map((r, i) => '<tr><td data-label="No">' + (r.no || (pg.from + i)) + '</td><td class="full"><div class="row"><span class="avatar sm">' + esc(initials(r.nama)) + '</span><div><b>' + esc(r.nama) + '</b>' + (r.blok ? '<br><span class="small muted">' + esc(r.blok) + '</span>' : '') + '</div></div></td>' +
       '<td data-label="Putaran ' + d.putaran + '"><input type="checkbox" class="tick" data-change="iu-toggle" data-id="' + esc(r.id_kk) + '"' + (r.bayar ? ' checked' : '') + (!d.canEdit || r.kunci ? ' disabled' : '') + ' aria-label="Iuran ' + esc(r.nama) + ' putaran ' + d.putaran + '"> ' + (r.kunci ? '<i class="bi bi-lock-fill muted" title="Sudah dicatat ke Kas RT"></i>' : '') + '</td>' +
-      '<td data-label="Terbayar" class="right"><span class="amount">' + rp(r.total) + '</span><br><span class="small muted">' + r.sudah + ' dari ' + d.putaranMax + ' putaran</span></td>' +
+      '<td data-label="Terbayar" class="right"><span class="amount">' + rp(r.total) + '</span><br><span class="small muted">' + r.sudahDue + ' dari ' + d.due + ' putaran' + (r.sudah > r.sudahDue ? ' (+' + (r.sudah - r.sudahDue) + ' di muka)' : '') + '</span></td>' +
       '<td data-label="Tunggakan" class="right">' + (r.tunggak ? '<span class="badge warn">' + r.tunggak + ' putaran = ' + rp(r.tunggak * d.nominal) + '</span>' : '<span class="badge ok">Lunas</span>') + '</td>' +
       '<td class="actions"><button type="button" class="btn soft sm" data-act="iu-detail" data-id="' + esc(r.id_kk) + '">Rincian</button></td></tr>').join('')
       : '<tr><td colspan="6" class="full">' + emptyHtml('bi-people', 'Tidak ada data', 'Tambahkan KK di menu Data Warga atau ubah filter.') + '</td></tr>') + '</tbody>';
@@ -1556,7 +1556,8 @@ C['iu-put'] = el => { const u = S.ui.iu; u.put = +el.value; u.page = 1; S.nav++;
 function iuApply(id, putaran, bayar) {
   const d = S.store.iu, r = d.rows.find(x => x.id_kk === id); if (!r) return;
   if (putaran === d.putaran) { r.bayar = bayar; if (d.stats) d.stats.lunasIni += bayar ? 1 : -1; }
-  r.sudah += bayar ? 1 : -1; r.total += bayar ? d.nominal : -d.nominal; r.tunggak = Math.max(0, d.putaranMax - r.sudah);
+  r.sudah += bayar ? 1 : -1; r.total += bayar ? d.nominal : -d.nominal;
+  if (putaran <= d.due) { r.sudahDue += bayar ? 1 : -1; r.tunggak = Math.max(0, d.due - r.sudahDue); }
   if (d.stats) { d.stats.terkumpul += bayar ? d.nominal : -d.nominal; d.stats.belumPosting += bayar ? d.nominal : -d.nominal; }
 }
 C['iu-toggle'] = async el => {
@@ -1574,7 +1575,7 @@ function iuChips(k, canEdit) {
   return '<div class="pchips">' + k.items.map(it => '<button type="button" class="pchip" ' + (canEdit && !it.kunci ? 'data-act="iu-chip" data-id="' + esc(k.id_kk) + '" data-p="' + it.putaran + '"' : 'disabled') + ' aria-pressed="' + it.bayar + '" aria-label="Putaran ' + it.putaran + (it.bayar ? ' sudah bayar' : ' belum bayar') + '">' + (it.bayar ? '<i class="bi bi-check-lg"></i>' : '') + 'P-' + it.putaran + (it.kunci ? ' <i class="bi bi-lock-fill"></i>' : '') + '</button>').join('') + '</div>';
 }
 function iuSummary(k) {
-  return '<div class="banner"><i class="bi bi-cash-coin"></i><span>Terbayar <b>' + k.sudah + '</b> dari ' + k.items.length + ' putaran (<b>' + rp(k.total) + '</b>). ' + (k.tunggak ? 'Tunggakan <b class="text-bad">' + k.tunggak + ' putaran = ' + rp(k.tunggak * k.nominal) + '</b>.' : '<b class="text-ok">Lunas.</b>') + '</span></div>';
+  return '<div class="banner"><i class="bi bi-cash-coin"></i><span>Terbayar <b>' + k.sudahDue + '</b> dari ' + k.due + ' putaran (<b>' + rp(k.total) + '</b>)' + (k.sudah > k.sudahDue ? ', termasuk ' + (k.sudah - k.sudahDue) + ' putaran dibayar di muka' : '') + '. ' + (k.tunggak ? 'Tunggakan <b class="text-bad">' + k.tunggak + ' putaran = ' + rp(k.tunggak * k.nominal) + '</b>.' : '<b class="text-ok">Lunas.</b>') + '</span></div>';
 }
 A['iu-detail'] = async el => {
   const m = openModal({ title: 'Rincian iuran kas', wide: true, body: loadingCard(), footer: '<button type="button" class="btn outline" data-act="modal-close">Tutup</button>', onClose: () => { if (S.page === 'iuran' && $('#iuList')) { S.nav++; pageIuran(S.nav); } } });
@@ -1591,7 +1592,7 @@ A['iu-chip'] = async el => {
   el.disabled = true;
   try {
     await call('iuran.set', { id_kk: k.id_kk, putaran: p, bayar: !it.bayar });
-    invalidate(); it.bayar = !it.bayar; k.sudah += it.bayar ? 1 : -1; k.total += it.bayar ? k.nominal : -k.nominal; k.tunggak = k.items.length - k.sudah;
+    invalidate(); it.bayar = !it.bayar; k.sudah += it.bayar ? 1 : -1; k.total += it.bayar ? k.nominal : -k.nominal; k.sudahDue = k.items.filter(x => x.bayar && x.putaran <= k.due).length; k.tunggak = Math.max(0, k.due - k.sudahDue);
     S.store.iuDraw();
   } catch (e) { el.disabled = false; fail(e); }
 };

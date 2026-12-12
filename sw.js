@@ -7,9 +7,9 @@ try { importScripts('https://cdn.onesignal.com/sdks/web/v16/OneSignalSDK.sw.js')
  * - Font/ikon CDN                    : stale-while-revalidate
  * - Permintaan ke Google (GAS)       : TIDAK PERNAH di-cache (data selalu dari server)
  * Naikkan VERSI saat Anda mengubah berkas statis agar cache lama dibuang. */
-const VERSI = 'simaju-2.7.0';
+const VERSI = 'simaju-2.7.1';
 const BADGE = 'simaju-badge';   // penghitung lencana ikon (dipertahankan antar versi)
-const SHELL = ['./', './index.html', './css/style.css?v=2.7.0', './js/app.js?v=2.7.0', './js/config.js', './manifest.json', './assets/logo.png', './assets/icon-192.png', './assets/favicon-32.png'];
+const SHELL = ['./', './index.html', './css/style.css?v=2.7.1', './js/app.js?v=2.7.1', './js/config.js', './manifest.json', './assets/logo.png', './assets/icon-192.png', './assets/favicon-32.png'];
 
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(VERSI).then(c => Promise.all(SHELL.map(u => c.add(u).catch(() => null)))).then(() => self.skipWaiting()));
