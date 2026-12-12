@@ -47,6 +47,75 @@ function initials(name) {
   const w = String(name || '?').replace(/^(bpk|bapak|ibu|sdr|sdri)\.?\s+/i, '').trim().split(/\s+/);
   return ((w[0] || '?')[0] + (w.length > 1 ? w[1][0] : '')).toUpperCase();
 }
+// ── Avatar: foto profil atau siluet abu-abu (Bpk = pria, Ibu = wanita) ──
+function jkNama(n, alt) {
+  const re = /^(ibu|bu|mbok|mbak|nyai|nyonya|ny)\b/i;
+  const a = String(n || '').trim(), b = String(alt || '').trim();
+  if (re.test(a)) return 'P';
+  if (/^(bpk|bapak|pak|sdr|mas|kang|tn|tuan)\b/i.test(a)) return 'L';
+  return re.test(b) ? 'P' : 'L';
+}
+const SIL_SVG = {
+  L: '<svg viewBox="0 0 64 64" aria-hidden="true" focusable="false"><circle cx="32" cy="24" r="12" fill="currentColor"/><path d="M8 64c0-14 10-22 24-22s24 8 24 22z" fill="currentColor"/></svg>',
+  P: '<svg viewBox="0 0 64 64" aria-hidden="true" focusable="false"><path d="M32 8c-11 0-17 8-17 19 0 8 2 14 4 18h38c2-4 4-10 4-18 0-11-6-19-17-19z" fill="currentColor"/><circle cx="32" cy="26" r="10" fill="var(--sil-bg,#dde1e6)"/><path d="M8 64c0-13 10-20 24-20s24 7 24 20z" fill="currentColor"/></svg>'
+};
+function avatarHtml(nama, foto, size, alt) {
+  const cls = 'avatar' + (size === 'sm' ? ' sm' : '') + (foto ? ' foto' : ' sil');
+  const inner = foto ? '<img src="' + esc(foto) + '" alt="">' : SIL_SVG[jkNama(nama, alt)];
+  return '<span class="' + cls + '"' + (size && size !== 'sm' ? ' style="width:' + size + 'px;height:' + size + 'px"' : '') + '>' + inner + '</span>';
+}
+function setAvatar(el, nama, foto, alt) {
+  if (!el) return;
+  el.classList.toggle('sil', !foto); el.classList.toggle('foto', !!foto);
+  el.innerHTML = foto ? '<img src="' + esc(foto) + '" alt="">' : SIL_SVG[jkNama(nama, alt)];
+}
+
+// ── Kolom pencarian (ketik) di atas pilihan nama warga ──
+const CARI_SEL = '#trSel,#kcP,#keP,#psK,#pjK,#akK';
+function cariTeks(s) { return String(s || '').toLowerCase().replace(/\s+/g, ' ').trim(); }
+function cariPasang(sel) {
+  if (sel._cari || !sel.parentNode) return;
+  const asli = Array.from(sel.options).map(o => ({ v: o.value, t: o.textContent, k: cariTeks(o.textContent) }));
+  const box = document.createElement('div');
+  box.className = 'search cari-box';
+  box.innerHTML = '<i class="bi bi-search"></i><input type="search" class="input" placeholder="Ketik untuk mencari nama…" aria-label="Cari nama" autocomplete="off" autocapitalize="off" spellcheck="false">';
+  const info = document.createElement('div'); info.className = 'small muted cari-info'; info.setAttribute('aria-live', 'polite'); info.hidden = true;
+  sel.parentNode.insertBefore(box, sel); sel.parentNode.insertBefore(info, sel);
+  const q = box.querySelector('input');
+  sel._cari = { asli: asli, q: q, info: info };
+  const isi = (daftar, pilih) => {
+    sel.innerHTML = daftar.map(o => '<option value="' + esc(o.v) + '">' + esc(o.t) + '</option>').join('');
+    sel.value = pilih; if (sel.value !== pilih) sel.selectedIndex = daftar.length ? 0 : -1;
+  };
+  const kosong = asli.find(o => o.v === '');
+  const sekarang = Array.from(sel.options).find(o => o.selected);
+  sel._cari.cur = sekarang ? sekarang.value : '';
+  sel.addEventListener('change', () => { sel._cari.cur = sel.value; sel.removeAttribute('size'); });
+  q.addEventListener('input', () => {
+    const kata = cariTeks(q.value).split(' ').filter(Boolean);
+    if (!kata.length) { isi(asli, sel._cari.cur); sel.removeAttribute('size'); info.hidden = true; return; }
+    const cocok = asli.filter(o => o.v !== '' && kata.every(k => o.k.indexOf(k) >= 0));
+    const daftar = (kosong ? [kosong] : []).concat(cocok);
+    const ada = cocok.some(o => o.v === sel._cari.cur);
+    isi(daftar, ada ? sel._cari.cur : (cocok.length === 1 ? cocok[0].v : ''));
+    info.hidden = false; info.textContent = cocok.length ? cocok.length + ' nama cocok' : 'Tidak ada nama yang cocok.';
+    if (cocok.length > 1 && !ada) sel.setAttribute('size', String(Math.min(daftar.length, 6))); else sel.removeAttribute('size');
+    if (cocok.length === 1 && sel.value !== sel._cari.cur) { sel._cari.cur = sel.value; sel.dispatchEvent(new Event('change', { bubbles: true })); }
+  });
+}
+function cariReset(sel) {
+  if (!sel || !sel._cari) return;
+  const c = sel._cari; c.q.value = ''; c.info.hidden = true; sel.removeAttribute('size');
+  sel.innerHTML = c.asli.map(o => '<option value="' + esc(o.v) + '">' + esc(o.t) + '</option>').join('');
+}
+function cariScan() { document.querySelectorAll(CARI_SEL).forEach(cariPasang); }
+(function () {
+  let w = 0;
+  const jalan = () => { w = 0; try { cariScan(); } catch (e) { /* abaikan */ } };
+  const mo = new MutationObserver(() => { if (!w) w = requestAnimationFrame(jalan); });
+  const mulai = () => { mo.observe(document.body, { childList: true, subtree: true }); jalan(); };
+  if (document.body) mulai(); else document.addEventListener('DOMContentLoaded', mulai);
+})();
 function debounce(fn, ms) { let t; return function () { const a = arguments; clearTimeout(t); t = setTimeout(() => fn.apply(null, a), ms); }; }
 function shortId(id) { return String(id || '').replace(/^[a-z]+-/, '').slice(0, 6).toUpperCase(); }
 function digits(v) { return String(v || '').replace(/\D/g, ''); }
@@ -236,7 +305,7 @@ function previewFile(source, id, title) {
 // ════════════════════════════════════════════════════════
 const CFG = window.SIMAJU_CONFIG || {};
 const GAS_URL = String(CFG.GAS_URL || '').trim();
-const READ_RE = /^(beranda|pg\.list|lap\.list|kas\.list|arisan\.(overview|detail|tracking|setoranForm)|iuran\.overview|pengurus\.list|kk\.list|akun\.list|log\.list|config\.get|crm\.(list|riwayat)|blast\.list|notif\.status|rahasia\.status|file\.data|warga\.cari|kel\.get|susulan\.(list|form)|impor\.info)$/;
+const READ_RE = /^(beranda|profil\.get|pg\.list|lap\.list|kas\.list|arisan\.(overview|detail|tracking|setoranForm)|iuran\.overview|pengurus\.list|kk\.list|akun\.list|log\.list|config\.get|crm\.(list|riwayat)|blast\.list|notif\.status|rahasia\.status|file\.data|warga\.cari|kel\.get|susulan\.(list|form)|impor\.info)$/;
 const FRESH_MS = 15000;
 const SESS_KEY = 'simaju-sess', CACHE_PFX = 'simaju-c:';
 const LS = {
@@ -414,7 +483,7 @@ function showAuth(which) {
 function resetSession() {
   pushOnLogout();
   clearPersisted(); clearTimeout(_pf);
-  S.token = null; S.user = null; S.cache = {}; S.ui = {}; S.store = {};
+  S.token = null; S.user = null; S.profil = null; S.cache = {}; S.ui = {}; S.store = {};
   while (modals.length) modals[0].close();
   $('#app-container').innerHTML = '';
 }
@@ -506,7 +575,12 @@ function buildNav() {
     : '<button type="button" class="' + (d[3] || '') + '" data-act="nav" data-to="' + d[0] + '" aria-label="' + esc(d[1]) + (guest && d[0] === 'cari' ? ' (perlu login)' : '') + '"><i class="bi ' + d[2] + '"></i><span>' + d[1] + '</span>' + (guest && d[0] === 'cari' ? '<i class="bi bi-lock-fill dock-lock" aria-hidden="true"></i>' : '') + '</button>').join('');
   if (guest) return;
   const nm = S.user.nama;
-  setText('#chipName', nm); setText('#chipRole', ROLE_LABEL[S.user.role]); setText('#chipAvatar', initials(nm)); setText('#avatarBtn', initials(nm));
+  setText('#chipName', nm); setText('#chipRole', ROLE_LABEL[S.user.role]); refreshAvatars();
+}
+function refreshAvatars() {
+  if (!S.user) return;
+  const pf = S.profil || {};
+  setAvatar($('#chipAvatar'), S.user.nama, pf.foto, pf.nama_kk); setAvatar($('#avatarBtn'), S.user.nama, pf.foto, pf.nama_kk);
 }
 function markNav(id) {
   const cur = ['menu'].indexOf(id) >= 0 ? 'menu' : id;
@@ -533,7 +607,7 @@ function paint(html) { const box = $('#app-container'); box.innerHTML = '<div cl
 function enterApp() {
   $('#boot').hidden = true; $('#authScreen').hidden = true; $('#app').hidden = false;
   $('#app').removeAttribute('data-guest'); S.cache = {}; S.last = Date.now(); persistSession(); schedulePrefetch(1500); refreshInstallUi(); pushInit(); pushBadgeClear();
-  buildNav(); applyTheme(document.documentElement.getAttribute('data-theme'), true);
+  S.profil = (pcGet('profil') || {}).data || null; buildNav(); applyTheme(document.documentElement.getAttribute('data-theme'), true); profilMuat();
   const to = S.after && routeAllowed(S.after) ? S.after : 'beranda'; S.after = null;
   navigate(to);
 }
@@ -1276,7 +1350,7 @@ A['ar-kocokan'] = () => {
   });
 };
 A['ar-acak'] = async el => {
-  try { setBusy(el, true, 'Mengacak…'); const r = await call('arisan.acak', {}); $('#kcP').value = r.id; toast('Terpilih: ' + r.nama + ' (dari ' + r.kandidat + ' kandidat)', 'ok'); }
+  try { setBusy(el, true, 'Mengacak…'); const r = await call('arisan.acak', {}); cariReset($('#kcP')); $('#kcP').value = r.id; toast('Terpilih: ' + r.nama + ' (dari ' + r.kandidat + ' kandidat)', 'ok'); }
   catch (e) { fail(e); } finally { setBusy(el, false); }
 };
 F['ar-kocokan-save'] = async form => {
@@ -1817,9 +1891,9 @@ F['cfg-save'] = async form => {
 function pageMenu() {
   const items = [['susulan', 'bi-cash-stack', 'Bayar susulan', 'Infokan pembayaran arisan susulan'], ['cari', 'bi-search', 'Cari warga', 'Cari nama Kepala Keluarga'], ['kas', 'bi-wallet2', 'Kas RT', 'Rincian kas masuk, keluar, dan saldo'], ['pengumuman', 'bi-megaphone', 'Pengumuman & berita', 'Informasi resmi pengurus'], ['iuran', 'bi-cash-coin', 'Iuran kas', 'Iuran kas per KK setiap kumpulan'], ['pengurus', 'bi-person-badge', 'Pengurus RT', 'Susunan pengurus lingkungan'], ['kk', 'bi-person-vcard', 'Data warga (KK)', 'Kelola data induk warga'], ['crm', 'bi-chat-dots', 'Kontak & WhatsApp', 'CRM warga, blast, notifikasi'], ['akun', 'bi-person-gear', 'Kelola akun', 'Buat dan atur akun pengguna'], ['log', 'bi-clock-history', 'Log aktivitas', 'Riwayat aksi penting'], ['pengaturan', 'bi-gear', 'Pengaturan', 'Identitas, jadwal, dan daftar pilihan']].filter(x => routeAllowed(x[0]));
   const dark = document.documentElement.getAttribute('data-theme') === 'dark';
-  paint('<section class="card"><div class="row"><span class="avatar" style="width:56px;height:56px;font-size:18px">' + esc(initials(S.user.nama)) + '</span><div class="grow"><h2>' + esc(S.user.nama) + '</h2><div class="row wrap" style="gap:8px">' + roleBadge(S.user.role) + '<span class="small muted">@' + esc(S.user.username) + '</span></div></div></div></section>' +
+  paint('<section class="card"><div class="row">' + avatarHtml(S.user.nama, (S.profil || {}).foto, 56, (S.profil || {}).nama_kk) + '<div class="grow"><h2>' + esc(S.user.nama) + '</h2><div class="row wrap" style="gap:8px">' + roleBadge(S.user.role) + '<span class="small muted">@' + esc(S.user.username) + '</span></div></div></div></section>' +
     '<section class="card mt-2"><div class="menu-list">' + items.map(x => '<button type="button" class="menu-item" data-act="nav" data-to="' + x[0] + '"><span class="item-ico"><i class="bi ' + x[1] + '"></i></span><span>' + x[2] + '<small>' + x[3] + '</small></span><i class="bi bi-chevron-right chev"></i></button>').join('') +
-    installMenuHtml() + pushMenuHtml() + tampilMenuHtml() + '<button type="button" class="menu-item" data-act="pw-open"><span class="item-ico warn"><i class="bi bi-key"></i></span><span>Ganti password<small>Ubah password akun Anda</small></span><i class="bi bi-chevron-right chev"></i></button>' +
+    '<button type="button" class="menu-item" data-act="profil-open"><span class="item-ico"><i class="bi bi-person-circle"></i></span><span>Profil saya<small>Foto, nama tampilan, dan nomor HP</small></span><i class="bi bi-chevron-right chev"></i></button>' + installMenuHtml() + pushMenuHtml() + tampilMenuHtml() + '<button type="button" class="menu-item" data-act="pw-open"><span class="item-ico warn"><i class="bi bi-key"></i></span><span>Ganti password<small>Ubah password akun Anda</small></span><i class="bi bi-chevron-right chev"></i></button>' +
     '<div class="menu-item"><span class="item-ico"><i class="bi bi-moon-stars"></i></span><span class="grow">Mode gelap<small>Nyaman dipakai di malam hari</small></span><label class="switch"><input id="darkSwitch" type="checkbox" role="switch" aria-label="Mode gelap" data-change="dark"' + (dark ? ' checked' : '') + '><span></span></label></div>' +
     '<button type="button" class="menu-item" data-act="logout"><span class="item-ico bad"><i class="bi bi-box-arrow-right"></i></span><span>Keluar<small>Akhiri sesi di perangkat ini</small></span></button></div></section>' +
     '<p class="small muted center mt-3">SI-MAJU • Sistem Informasi &amp; Manajemen Warga Lima Tujuh<br>' + esc(($('.js-rt') || {}).textContent || '') + ', Bangsri, Jepara</p>');
@@ -1841,13 +1915,108 @@ F['pw-save'] = async form => {
 };
 
 // ════════════════════════════════════════════════════════
+// BAGIAN 14B: PROFIL SAYA (foto, nama tampilan, nomor HP)
+// ════════════════════════════════════════════════════════
+const PROF = { m: null, busy: false };
+function profilSimpanLokal(d) { S.profil = d; pcSet('profil', d); refreshAvatars(); }
+async function profilMuat() {
+  try { profilSimpanLokal(await call('profil.get', {})); } catch (e) { /* abaikan: tampil siluet */ }
+}
+function profilBody() {
+  const d = S.profil || {};
+  const adaKK = !!d.punyaKK;
+  return '<div class="prof-foto">' + avatarHtml(S.user.nama, d.foto, 88, d.nama_kk) + '<div class="grow"><div class="row wrap" style="gap:8px">' +
+    '<label class="btn sm" for="profFile"><i class="bi bi-camera"></i> ' + (d.foto ? 'Ganti foto' : 'Pasang foto') + '</label>' +
+    (d.foto ? '<button type="button" class="btn outline sm" data-act="profil-foto-hapus"><i class="bi bi-trash"></i> Hapus</button>' : '') + '</div>' +
+    '<input id="profFile" class="sr-only" type="file" accept="image/*" data-change="profil-foto"><p class="small muted mt-1">Foto dipotong persegi dan dikecilkan otomatis. Tanpa foto, tampil siluet abu-abu.</p></div></div>' +
+    (adaKK
+      ? '<form id="pfNama" class="form-grid mt-2" data-submit="profil-nama" novalidate><div class="field"><label for="pfN">Nama tampilan di Cari Warga</label><input id="pfN" name="nama" class="input" maxlength="100" autocomplete="off" placeholder="' + esc(d.nama_kk || '') + '" value="' + esc(d.nama_tampil || '') + '"><span class="help">Nama terdaftar di Data Warga (KK): <b>' + esc(d.nama_kk || '') + '</b> — tidak berubah. Kosongkan lalu simpan untuk kembali memakai nama terdaftar.</span></div><div><button type="submit" class="btn sm" id="pfNb">Simpan nama</button></div></form>' +
+        '<form id="pfHp" class="form-grid mt-2" data-submit="profil-hp" novalidate><div class="field"><label for="pfH">Nomor HP / WhatsApp</label><input id="pfH" name="hp" class="input" type="tel" inputmode="tel" maxlength="20" autocomplete="off" placeholder="08xxxxxxxxxx" value="' + esc(d.no_hp || '') + '"><span class="help">Warga lain hanya melihat nomor ini dengan 4 angka terakhir diganti xxxx. Kosongkan untuk menghapus.</span></div>' +
+        '<div class="field"><label for="pfP">Password (untuk konfirmasi)</label><input id="pfP" name="pw" class="input" type="password" autocomplete="current-password" maxlength="100"></div><div><button type="submit" class="btn sm" id="pfHb">Simpan nomor HP</button></div></form>'
+      : '<p class="small muted mt-2"><i class="bi bi-info-circle"></i> Akun ini belum tertaut ke Kepala Keluarga, jadi nama tampilan dan nomor HP belum bisa diatur. Hubungi pengurus.</p>');
+}
+function profilRedraw() { if (PROF.m && PROF.m.el.parentNode) PROF.m.body.innerHTML = profilBody(); if (S.page === 'menu') navigate('menu'); }
+A['profil-open'] = async () => {
+  PROF.m = openModal({ title: 'Profil saya', body: profilBody(), footer: '<button type="button" class="btn outline" data-act="modal-close">Tutup</button>' });
+  profilMuat().then(() => { if (PROF.m && PROF.m.el.parentNode) PROF.m.body.innerHTML = profilBody(); });
+};
+function fotoKecil(file) {
+  return new Promise((ok, no) => {
+    if (!file || !/^image\//.test(file.type)) return no(new Error('Pilih berkas gambar (JPG atau PNG).'));
+    const url = URL.createObjectURL(file), im = new Image();
+    im.onload = () => {
+      try {
+        const s = Math.min(im.naturalWidth, im.naturalHeight), sx = (im.naturalWidth - s) / 2, sy = (im.naturalHeight - s) / 2, out = 160;
+        const c = document.createElement('canvas'); c.width = c.height = out;
+        const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, out, out); g.drawImage(im, sx, sy, s, s, 0, 0, out, out);
+        let q = 0.82, d = c.toDataURL('image/jpeg', q);
+        while (d.length > 28000 && q > 0.35) { q -= 0.1; d = c.toDataURL('image/jpeg', q); }
+        URL.revokeObjectURL(url);
+        if (d.indexOf('data:image/jpeg') !== 0 || d.length > 30000) return no(new Error('Foto terlalu besar. Coba foto lain.'));
+        ok(d);
+      } catch (e) { URL.revokeObjectURL(url); no(new Error('Foto tidak dapat diproses. Coba foto lain.')); }
+    };
+    im.onerror = () => { URL.revokeObjectURL(url); no(new Error('Gambar tidak dapat dibaca. Coba foto lain (JPG atau PNG).')); };
+    im.src = url;
+  });
+}
+C['profil-foto'] = async el => {
+  const f = el.files && el.files[0]; el.value = '';
+  if (!f || PROF.busy) return;
+  PROF.busy = true;
+  try {
+    const d = await fotoKecil(f);
+    const r = await call('profil.foto', { foto: d });
+    profilSimpanLokal(Object.assign({}, S.profil || {}, { foto: r.foto != null ? r.foto : d })); invalidate(); toast('Foto profil disimpan.', 'ok'); profilRedraw();
+  } catch (e) { fail(e); } finally { PROF.busy = false; }
+};
+A['profil-foto-hapus'] = async () => {
+  if (PROF.busy) return; PROF.busy = true;
+  try { await call('profil.foto', { foto: '' }); profilSimpanLokal(Object.assign({}, S.profil || {}, { foto: '' })); invalidate(); toast('Foto dihapus.', 'ok'); profilRedraw(); }
+  catch (e) { fail(e); } finally { PROF.busy = false; }
+};
+F['profil-nama'] = async form => {
+  const btn = $('#pfNb'); setBusy(btn, true, 'Menyimpan…');
+  try {
+    const r = await call('profil.nama', { nama_tampil: form.nama.value.trim() });
+    profilSimpanLokal(Object.assign({}, S.profil || {}, { nama_tampil: r.nama_tampil || '' })); invalidate();
+    toast(r.nama_tampil ? 'Nama tampilan disimpan.' : 'Kembali memakai nama terdaftar.', 'ok');
+  } catch (e) { fail(e); } finally { setBusy(btn, false); }
+};
+F['profil-hp'] = async form => {
+  if (!form.pw.value) { toast('Isi password untuk konfirmasi.', 'warn'); form.pw.focus(); return; }
+  const btn = $('#pfHb'); setBusy(btn, true, 'Menyimpan…');
+  try {
+    const r = await call('profil.hp', { no_hp: form.hp.value.trim(), password: form.pw.value });
+    profilSimpanLokal(Object.assign({}, S.profil || {}, { no_hp: r.no_hp || '' })); invalidate(); form.pw.value = '';
+    toast(r.no_hp ? 'Nomor HP disimpan.' : 'Nomor HP dihapus.', 'ok');
+  } catch (e) { fail(e); } finally { setBusy(btn, false); }
+};
+
+// ── Ubah nama tampilan KK dari modal susunan keluarga (pemilik KK / pengurus) ──
+A['kel-nama'] = () => {
+  const k = (KEL.d && KEL.d.kk) || {};
+  openModal({ title: 'Ubah nama tampilan', body: '<form id="knForm" class="form-grid" data-submit="kel-nama-save" novalidate><div class="field"><label for="knN">Nama tampilan</label><input id="knN" name="nama" class="input" maxlength="100" autocomplete="off" value="' + esc(k.nama || '') + '"><span class="help">Nama terdaftar di Data Warga (KK)' + (k.terdaftar ? ': <b>' + esc(k.terdaftar) + '</b>' : '') + ' tidak berubah. Kosongkan untuk kembali memakai nama terdaftar.</span></div></form>',
+    footer: '<button type="button" class="btn outline" data-act="modal-close">Batal</button><button type="submit" form="knForm" class="btn" id="knB">Simpan</button>' });
+};
+F['kel-nama-save'] = async form => {
+  const btn = $('#knB'); setBusy(btn, true, 'Menyimpan…');
+  try {
+    const r = await call('profil.nama', { nama_tampil: form.nama.value.trim(), id_kk: KEL.id });
+    closeTopModal(); invalidate(); toast('Nama tampilan disimpan.', 'ok');
+    if (S.profil && S.profil.id_kk === KEL.id) profilSimpanLokal(Object.assign({}, S.profil, { nama_tampil: r.nama_tampil || '' }));
+    KEL.nama = r.nama; await kelLoad(); if (S.page === 'cari') { S.cache['warga.cari'] = null; load('warga.cari', {}, 'warga.cari', S.nav, d => { S.store.cari = d; paintCari(); }); }
+  } catch (e) { fail(e); } finally { setBusy(btn, false); }
+};
+
+// ════════════════════════════════════════════════════════
 // BAGIAN 15A: CARI WARGA (semua peran) + INFO PEMBAYARAN ARISAN SUSULAN (semua peran)
 // ════════════════════════════════════════════════════════
 
 // ── Cari nama Kepala Keluarga ──
 function pageCari(nav) {
   const u = S.ui.cari = S.ui.cari || { q: '', page: 1 };
-  paint(pageHead({ eyebrow: 'Direktori warga', title: 'Cari Warga', sub: 'Cari nama Kepala Keluarga (KK) RT 05 RW 07. Hanya nama dan alamat/blok yang ditampilkan.' }) +
+  paint(pageHead({ eyebrow: 'Direktori warga', title: 'Cari Warga', sub: 'Cari nama Kepala Keluarga (KK) RT 05 RW 07. Nomor HP warga lain hanya tampil sebagian (4 angka terakhir disamarkan).' }) +
     '<div class="card flat"><div class="search"><i class="bi bi-search"></i><input id="cariQ" class="input" type="search" placeholder="Ketik nama Kepala Keluarga…" data-input="cari-q" value="' + esc(u.q) + '" aria-label="Cari nama Kepala Keluarga" autocomplete="off"></div>' +
     '<p class="small muted mt-1" id="cariInfo" aria-live="polite"></p><div class="list mt-1" id="cariList"></div><div id="cariPager"></div></div>');
   load('warga.cari', {}, 'warga.cari', nav, d => { S.store.cari = d; paintCari(); });
@@ -1856,11 +2025,12 @@ function paintCari() {
   const d = S.store.cari, u = S.ui.cari;
   if (!d || !$('#cariList')) return;
   const q = u.q.toLowerCase();
-  const rows = q ? d.rows.filter(r => (r.nama + ' ' + (r.blok || '')).toLowerCase().indexOf(q) >= 0) : d.rows;
+  const rows = q ? d.rows.filter(r => (r.nama + ' ' + (r.cari || '') + ' ' + (r.blok || '')).toLowerCase().indexOf(q) >= 0) : d.rows;
   const pg = paginate(rows, u.page, 15); u.page = pg.page;
   $('#cariInfo').textContent = q ? rows.length + ' hasil dari ' + d.total + ' KK' : d.total + ' Kepala Keluarga terdaftar';
-  $('#cariList').innerHTML = pg.rows.length ? pg.rows.map(r => '<button type="button" class="item item-btn" data-act="kel-open" data-id="' + esc(r.id) + '" data-nama="' + esc(r.nama) + '"><div class="row"><span class="avatar sm">' + esc(initials(r.nama)) + '</span><div class="grow" style="min-width:0"><b>' + (r.no ? '<span class="kkno-chip">' + r.no + '</span>' : '') + esc(r.nama) + '</b>' +
-    (r.blok ? '<div class="small muted">' + esc(r.blok) + '</div>' : '') + '<div class="small muted"><i class="bi bi-people"></i> Lihat susunan keluarga</div></div><i class="bi bi-chevron-right chev"></i></div></button>').join('')
+  $('#cariList').innerHTML = pg.rows.length ? pg.rows.map(r => '<button type="button" class="item item-btn" data-act="kel-open" data-id="' + esc(r.id) + '" data-nama="' + esc(r.nama) + '"><div class="row">' + avatarHtml(r.nama, r.foto, 'sm') + '<div class="grow" style="min-width:0"><b>' + (r.no ? '<span class="kkno-chip">' + r.no + '</span>' : '') + esc(r.nama) + '</b>' +
+    (r.terdaftar ? '<div class="small muted">Terdaftar: ' + esc(r.terdaftar) + '</div>' : '') +
+    (r.blok ? '<div class="small muted">' + esc(r.blok) + '</div>' : '') + (r.hp ? '<div class="small muted"><i class="bi bi-telephone"></i> ' + esc(r.hp) + '</div>' : '') + '<div class="small muted"><i class="bi bi-people"></i> Lihat susunan keluarga</div></div><i class="bi bi-chevron-right chev"></i></div></button>').join('')
     : emptyHtml('bi-search', 'Nama tidak ditemukan', d.rows.length ? 'Coba kata kunci lain atau ejaan yang berbeda.' : 'Data warga belum tersedia.');
   $('#cariPager').innerHTML = pagerHtml(pg, 'cari-page');
 }
@@ -2593,6 +2763,13 @@ function kelUmur(lahir, today) {
   if (th < 0) return '';
   return th >= 1 ? th + ' th' : (bl > 0 ? bl + ' bln' : 'baru lahir');
 }
+function kelHeadHtml(d) {
+  const k = d.kk || {};
+  return '<div class="row kel-head">' + avatarHtml(k.nama, k.foto, 48) + '<div class="grow" style="min-width:0"><b>' + esc(k.nama || '') + '</b>' +
+    (k.terdaftar ? '<div class="small muted">Terdaftar: ' + esc(k.terdaftar) + '</div>' : '') +
+    (k.hp ? '<div class="small muted"><i class="bi bi-telephone"></i> ' + esc(k.hp) + '</div>' : '') + '</div>' +
+    (d.canEdit ? '<button type="button" class="btn outline sm" data-act="kel-nama"><i class="bi bi-pencil"></i> Ubah nama</button>' : '') + '</div>';
+}
 function kelRowHtml(r, d, kepala) {
   const mati = r.status === 'Meninggal';
   const info = [];
@@ -2603,13 +2780,13 @@ function kelRowHtml(r, d, kepala) {
     ? '<div class="kel-act"><button type="button" class="btn outline sm" data-act="kel-edit" data-id="' + esc(r.id) + '" aria-label="Ubah ' + esc(r.nama) + '"><i class="bi bi-pencil"></i></button>' +
       (mati ? '' : '<button type="button" class="btn outline sm" data-act="kel-wafat" data-id="' + esc(r.id) + '" aria-label="Catat wafat ' + esc(r.nama) + '" title="Catat wafat"><i class="bi bi-heartbreak"></i></button>') +
       '<button type="button" class="btn danger sm" data-act="kel-del" data-id="' + esc(r.id) + '" aria-label="Hapus ' + esc(r.nama) + '"><i class="bi bi-trash"></i></button></div>' : '';
-  return '<div class="kel-row' + (mati ? ' mati' : '') + '"><span class="avatar sm">' + esc(initials(r.nama)) + '</span><div class="grow" style="min-width:0"><b>' + esc(r.nama) + '</b>' +
+  return '<div class="kel-row' + (mati ? ' mati' : '') + '">' + (kepala && KEL.d && KEL.d.kk ? avatarHtml(r.nama, KEL.d.kk.foto, 'sm') : '<span class="avatar sm">' + esc(initials(r.nama)) + '</span>') + '<div class="grow" style="min-width:0"><b>' + esc(r.nama) + '</b>' +
     '<div class="row wrap" style="gap:6px;margin-top:4px"><span class="badge ' + (kepala ? 'ok' : 'gray') + '">' + esc(r.hubungan) + '</span>' + (mati ? '<span class="badge bad">Meninggal</span>' : '') + '</div>' +
     (info.length ? '<div class="small muted" style="margin-top:4px">' + info.map(esc).join(' • ') + '</div>' : '') + '</div>' + aksi + '</div>';
 }
 function kelPaint() {
   const d = KEL.d, box = $('#kelBox'); if (!d || !box) return;
-  box.innerHTML = '<div class="row between wrap" style="gap:8px"><div class="small muted">' + esc(d.kk.blok || '') + '</div><div class="row wrap" style="gap:6px"><span class="badge ok">' + d.hidup + ' hidup</span>' + (d.meninggal ? '<span class="badge gray">' + d.meninggal + ' meninggal</span>' : '') + '</div></div>' +
+  box.innerHTML = kelHeadHtml(d) + '<div class="row between wrap mt-1" style="gap:8px"><div class="small muted">' + esc(d.kk.blok || '') + '</div><div class="row wrap" style="gap:6px"><span class="badge ok">' + d.hidup + ' hidup</span>' + (d.meninggal ? '<span class="badge gray">' + d.meninggal + ' meninggal</span>' : '') + '</div></div>' +
     '<div class="kel-list mt-1">' + kelRowHtml(d.kepala, d, true) + d.rows.map(r => kelRowHtml(r, d, false)).join('') + '</div>' +
     (d.rows.length ? '' : '<p class="small muted mt-1">Belum ada anggota lain yang dicatat.</p>') +
     (d.canEdit
