@@ -1,34 +1,40 @@
-/* Push notifikasi OneSignal — HARUS di baris paling atas. Dibungkus try/catch agar cache offline tetap hidup
- * walau CDN OneSignal tidak terjangkau saat worker pertama kali dipasang. */
-try { importScripts('https://cdn.onesignal.com/sdks/web/v16/OneSignalSDK.sw.js'); } catch (e) { /* push belum tersedia; cache offline tetap jalan */ }
+/* Push notifikasi OneSignal — hanya dimuat bila worker didaftarkan oleh OneSignal (sw.js?appId=…, setelah warga menekan Aktifkan).
+ * Pendaftaran biasa (tanpa appId) TIDAK memuat apa pun dari internet, sehingga worker langsung aktif dan aplikasi
+ * bisa dipasang di HP lambat / jaringan lemah. Dibungkus try/catch agar cache offline tetap hidup bila CDN tidak terjangkau. */
+if (/[?&]appId=/.test(self.location.search)) { try { importScripts('https://cdn.onesignal.com/sdks/web/v16/OneSignalSDK.sw.js'); } catch (e) { /* push belum tersedia; cache offline tetap jalan */ } }
 /* SI-MAJU PRO — Service Worker
  * - Aset statis ber-versi (?v=...)  : cache-first  -> terbuka instan, juga saat offline
- * - index.html & js/config.js        : network-first (batas 3 dtk) -> selalu versi terbaru bila online
+ * - index.html & js/config.js        : tampil dari cache SEGERA, lalu diperbarui di latar belakang (tanpa menunggu jaringan)
  * - Font/ikon CDN                    : stale-while-revalidate
  * - Permintaan ke Google (GAS)       : TIDAK PERNAH di-cache (data selalu dari server)
  * Naikkan VERSI saat Anda mengubah berkas statis agar cache lama dibuang. */
-const VERSI = 'simaju-2.7.1';
+const VERSI = 'simaju-2.8.0';
 const BADGE = 'simaju-badge';   // penghitung lencana ikon (dipertahankan antar versi)
-const SHELL = ['./', './index.html', './css/style.css?v=2.7.1', './js/app.js?v=2.7.1', './js/config.js', './manifest.json', './assets/logo.png', './assets/icon-192.png', './assets/favicon-32.png'];
+const SHELL = ['./', './index.html', './css/style.css?v=2.8.0', './js/app.js?v=2.8.0', './js/config.js', './manifest.json', './assets/logo.png', './assets/icon-192.png', './assets/favicon-32.png'];
 
+// CSS font/ikon dari CDN: diunduh di latar belakang (tidak menahan pemasangan worker)
+const CDN_CSS = ['https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;600;700;800&display=swap', 'https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css'];
 self.addEventListener('install', e => {
-  e.waitUntil(caches.open(VERSI).then(c => Promise.all(SHELL.map(u => c.add(u).catch(() => null)))).then(() => self.skipWaiting()));
+  e.waitUntil(caches.open(VERSI).then(c => {
+    CDN_CSS.forEach(u => { fetch(u, { mode: 'no-cors' }).then(r => c.put(u, r)).catch(() => null); });
+    return Promise.all(SHELL.map(u => fetch(new Request(u, { cache: 'reload' })).then(r => (r && r.ok ? c.put(u, r) : null)).catch(() => null)));
+  }).then(() => self.skipWaiting()));
 });
 self.addEventListener('activate', e => {
   e.waitUntil(caches.keys().then(ks => Promise.all(ks.filter(k => k !== VERSI && k !== BADGE).map(k => caches.delete(k)))).then(() => self.clients.claim()));
 });
 
-function networkFirst(req, ms) {
-  return new Promise(resolve => {
-    let selesai = false;
-    const dariCache = () => caches.match(req, { ignoreSearch: false }).then(r => r || caches.match('./index.html'));
-    const t = setTimeout(() => { if (!selesai) dariCache().then(r => { if (r && !selesai) { selesai = true; resolve(r); } }); }, ms);
-    fetch(req).then(res => {
-      clearTimeout(t);
-      if (res && res.ok) { const cp = res.clone(); caches.open(VERSI).then(c => c.put(req, cp)); }
-      if (!selesai) { selesai = true; resolve(res); }
-    }).catch(() => { clearTimeout(t); if (!selesai) dariCache().then(r => { selesai = true; resolve(r || Response.error()); }); });
-  });
+// Dokumen (index.html, config.js, manifest): jawab dari cache SEKETIKA; perbarui di latar belakang untuk pembukaan berikutnya.
+function dokumen(req, nav) {
+  const kunci = nav ? './index.html' : req;
+  let selesai; const upd = new Promise(r => { selesai = r; });
+  const res = caches.open(VERSI).then(c => c.match(kunci, { ignoreSearch: !!nav }).then(hit => {
+    const net = fetch(nav ? new Request('./index.html', { cache: 'reload' }) : req).then(r => { if (r && r.ok) c.put(kunci, r.clone()); return r; }).catch(() => null);
+    net.then(selesai, selesai);
+    if (hit) return hit;
+    return net.then(r => r || c.match('./index.html') || Response.error());
+  }));
+  return { res: res, upd: upd };
 }
 function cacheFirst(req) {
   return caches.match(req).then(r => r || fetch(req).then(res => { if (res && res.ok) { const cp = res.clone(); caches.open(VERSI).then(c => c.put(req, cp)); } return res; }));
@@ -46,7 +52,13 @@ self.addEventListener('fetch', e => {
   const u = new URL(req.url);
   if (/(^|\.)google\.com$|googleusercontent\.com$/.test(u.hostname) && !/fonts\.(googleapis|gstatic)\.com$/.test(u.hostname)) return;   // GAS: biarkan lewat
   if (u.origin === location.origin) {
-    if (req.mode === 'navigate' || /\/(index\.html)?$/.test(u.pathname) || /\/js\/config\.js$/.test(u.pathname) || /\/manifest\.json$/.test(u.pathname)) { e.respondWith(networkFirst(req, 3000)); return; }
+    const nav = req.mode === 'navigate' || /\/(index\.html)?$/.test(u.pathname);
+    if (nav || /\/js\/config\.js$/.test(u.pathname) || /\/manifest\.json$/.test(u.pathname)) {
+      const d = dokumen(req, nav);
+      e.respondWith(d.res);
+      e.waitUntil(d.upd);   // pembaruan latar belakang tetap selesai walau halaman sudah tampil
+      return;
+    }
     e.respondWith(cacheFirst(req)); return;
   }
   if (/fonts\.(googleapis|gstatic)\.com$|cdn\.jsdelivr\.net$/.test(u.hostname)) e.respondWith(staleWhileRevalidate(req));

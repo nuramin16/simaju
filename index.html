@@ -6,11 +6,36 @@
   <meta name="color-scheme" content="light dark">
   <title>SI-MAJU RT 05 RW 07 Tengguli</title>
 
-  <!-- Font & ikon (CDN) -->
+  <!-- Sambungan awal ke server data (mempercepat permintaan pertama) -->
+  <link rel="preconnect" href="https://script.google.com">
+  <link rel="preconnect" href="https://script.googleusercontent.com" crossorigin>
+  <link rel="dns-prefetch" href="https://cdn.jsdelivr.net">
+
+  <!-- Mode hemat otomatis untuk HP lambat (bisa diubah di Menu) + polyfill kecil untuk HP lama -->
+  <script>
+    (function () {
+      try {
+        var n = navigator, c = n.connection || {}, f = null;
+        try { f = localStorage.getItem('simaju-lite'); } catch (e) {}
+        var lite = (n.deviceMemory && n.deviceMemory <= 2) || (n.hardwareConcurrency && n.hardwareConcurrency <= 2) || c.saveData === true || /(^|-)2g$/.test(c.effectiveType || '');
+        if (f === '1') lite = true; else if (f === '0') lite = false;
+        if (lite) document.documentElement.setAttribute('data-lite', '1');
+      } catch (e) {}
+      if (window.Promise && !Promise.prototype.finally) {
+        Promise.prototype.finally = function (fn) { var P = this.constructor; return this.then(function (v) { return P.resolve(fn()).then(function () { return v; }); }, function (e) { return P.resolve(fn()).then(function () { throw e; }); }); };
+      }
+    })();
+  </script>
+
+  <!-- Font & ikon (CDN) — dimuat TANPA memblokir tampilan: teks langsung muncul, font/ikon menyusul -->
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-  <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" rel="stylesheet">
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;600;700;800&display=swap" media="print" onload="this.media='all'">
+  <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" media="print" onload="this.media='all'">
+  <noscript>
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;600;700;800&display=swap">
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css">
+  </noscript>
 
   <script>window.addEventListener("beforeinstallprompt",function(e){e.preventDefault();window.__bip=e;});</script>
   <meta name="theme-color" content="#5B5CEB" media="(prefers-color-scheme: light)">
@@ -23,7 +48,7 @@
   <link rel="manifest" href="./manifest.json">
   <link rel="icon" type="image/png" sizes="32x32" href="./assets/favicon-32.png">
   <link rel="apple-touch-icon" href="./assets/apple-touch-icon.png">
-  <link rel="stylesheet" href="./css/style.css?v=2.7.1">
+  <link rel="stylesheet" href="./css/style.css?v=2.8.0">
 </head>
 <body>
 
@@ -167,6 +192,6 @@
   <div id="toastRoot" class="toast-root" aria-live="polite" role="status"></div>
 
   <script src="./js/config.js"></script>
-  <script src="./js/app.js?v=2.7.1"></script>
+  <script src="./js/app.js?v=2.8.0" defer></script>
 </body>
 </html>
