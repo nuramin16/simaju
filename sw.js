@@ -8,9 +8,9 @@ if (/[?&]appId=/.test(self.location.search)) { try { importScripts('https://cdn.
  * - Font/ikon CDN                    : stale-while-revalidate
  * - Permintaan ke Google (GAS)       : TIDAK PERNAH di-cache (data selalu dari server)
  * Naikkan VERSI saat Anda mengubah berkas statis agar cache lama dibuang. */
-const VERSI = 'simaju-2.8.0';
+const VERSI = 'simaju-2.8.1';
 const BADGE = 'simaju-badge';   // penghitung lencana ikon (dipertahankan antar versi)
-const SHELL = ['./', './index.html', './css/style.css?v=2.8.0', './js/app.js?v=2.8.0', './js/config.js', './manifest.json', './assets/logo.png', './assets/icon-192.png', './assets/favicon-32.png'];
+const SHELL = ['./', './index.html', './css/style.css?v=2.8.1', './js/app.js?v=2.8.1', './js/config.js', './manifest.json', './assets/logo.png', './assets/icon-192.png', './assets/favicon-32.png'];
 
 // CSS font/ikon dari CDN: diunduh di latar belakang (tidak menahan pemasangan worker)
 const CDN_CSS = ['https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;600;700;800&display=swap', 'https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css'];
